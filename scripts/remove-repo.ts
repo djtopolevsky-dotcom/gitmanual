@@ -8,3 +8,6 @@ if (!slug) {
 
 const result = removeStudy(slug);
 console.log(`Видалено "${slug}". Залишилось сторінок: ${result.count}`);
+if (result.skillPath) {
+  console.log(`Оновлено глобальний скіл: ${result.skillPath}`);
+}

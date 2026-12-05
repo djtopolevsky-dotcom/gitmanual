@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { renderHomePage, renderRepoPage, renderSearchScript, renderStyles } from "./render";
+import { renderFaviconSvg, renderHomePage, renderRepoPage, renderSearchScript, renderStyles } from "./render";
+import { syncGlobalSkill } from "./skill";
 import {
   CatalogSchema,
   RepoBriefSchema,
@@ -88,8 +89,8 @@ export function readCatalog(siteDir = defaultSiteDir()): Catalog {
 
 export function buildSite(
   siteDir = defaultSiteDir(),
-  opts: { cacheDir?: string } = {},
-): { count: number; slugs: string[]; siteDir: string; warnings: string[] } {
+  opts: { cacheDir?: string; skillPath?: string | null } = {},
+): { count: number; slugs: string[]; siteDir: string; warnings: string[]; skillPath: string | null } {
   const assetsDir = path.join(siteDir, "assets");
   const dataReposDir = path.join(siteDir, "data", "repos");
   const reposHtmlDir = path.join(siteDir, "repos");
@@ -100,6 +101,7 @@ export function buildSite(
 
   fs.writeFileSync(path.join(assetsDir, "style.css"), renderStyles(), "utf8");
   fs.writeFileSync(path.join(assetsDir, "search.js"), renderSearchScript(), "utf8");
+  fs.writeFileSync(path.join(assetsDir, "favicon.svg"), renderFaviconSvg(), "utf8");
 
   const studies = loadAllStudies(siteDir);
   const activeSlugs = new Set(studies.map((s) => s.slug));
@@ -139,15 +141,21 @@ export function buildSite(
   fs.writeFileSync(path.join(siteDir, "data", "catalog.json"), `${JSON.stringify(catalog, null, 2)}\n`, "utf8");
   fs.writeFileSync(path.join(siteDir, "index.html"), renderHomePage(catalog), "utf8");
 
+  const skillSync = syncGlobalSkill(studies, siteDir, opts.skillPath);
+  if (skillSync.warning) {
+    warnings.push(skillSync.warning);
+  }
+
   return {
     count: studies.length,
     slugs: studies.map((s) => s.slug),
     siteDir,
     warnings,
+    skillPath: skillSync.synced ? skillSync.path : null,
   };
 }
 
-export function saveStudy(study: RepoStudy, siteDir = defaultSiteDir(), opts: { cacheDir?: string } = {}) {
+export function saveStudy(study: RepoStudy, siteDir = defaultSiteDir(), opts: { cacheDir?: string; skillPath?: string | null } = {}) {
   const valid = RepoStudySchema.parse(study);
   assertSafeSlug(valid.slug);
   const dataReposDir = path.join(siteDir, "data", "repos");
@@ -156,7 +164,7 @@ export function saveStudy(study: RepoStudy, siteDir = defaultSiteDir(), opts: { 
   return buildSite(siteDir, opts);
 }
 
-export function removeStudy(slug: string, siteDir = defaultSiteDir(), opts: { cacheDir?: string } = {}) {
+export function removeStudy(slug: string, siteDir = defaultSiteDir(), opts: { cacheDir?: string; skillPath?: string | null } = {}) {
   const safe = assertSafeSlug(slug);
   const jsonPath = path.join(siteDir, "data", "repos", `${safe}.json`);
   const htmlDir = path.join(siteDir, "repos", safe);

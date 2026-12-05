@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { escapeHtml, renderHomePage, renderRepoPage, safeHref } from "../lib/study/render.ts";
+import { renderRepoCatalogSkill, syncGlobalSkill } from "../lib/study/skill.ts";
 import { buildSite, readCatalog, removeStudy, saveStudy, validateStudyPaths } from "../lib/study/store.ts";
 import { RepoStudySchema, slugOf, type RepoStudy } from "../lib/study/types.ts";
 
@@ -85,6 +86,7 @@ test("escapeHtml and safeHref neutralize XSS payloads", () => {
 
 test("renderHomePage handles both empty and populated catalogs with relative paths", () => {
   const emptyHtml = renderHomePage({ updatedAt: "2026-12-05T09:00:00Z", items: [] });
+  assert.ok(emptyHtml.includes("./assets/favicon.svg"));
   assert.ok(emptyHtml.includes("./assets/style.css"));
   assert.ok(emptyHtml.includes("Поки що жодного репозиторію не додано"));
   assert.ok(!emptyHtml.includes("./assets/search.js"));
@@ -123,6 +125,7 @@ test("renderRepoPage renders all sections, relative links and escapes user conte
     },
   });
   const html = renderRepoPage(xssStudy);
+  assert.ok(html.includes("../../assets/favicon.svg"));
   assert.ok(html.includes("../../assets/style.css"));
   assert.ok(html.includes('href="../../index.html"'));
   assert.ok(html.includes("https://github.com/acme/widget/blob/abcdef1234567890/src/scanner.ts"));
@@ -134,27 +137,58 @@ test("store buildSite, saveStudy, removeStudy and validateStudyPaths manage site
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "study-site-"));
   const siteDir = path.join(tmpRoot, "site");
   const cacheDir = path.join(tmpRoot, "cache");
+  const skillPath = path.join(tmpRoot, "skills", "useful-repos", "SKILL.md");
   try {
-    const empty = buildSite(siteDir, { cacheDir });
+    const empty = buildSite(siteDir, { cacheDir, skillPath });
     assert.equal(empty.count, 0);
+    assert.equal(empty.skillPath, skillPath);
     assert.ok(fs.existsSync(path.join(siteDir, "index.html")));
     assert.ok(fs.existsSync(path.join(siteDir, "assets", "style.css")));
     assert.ok(fs.existsSync(path.join(siteDir, "assets", "search.js")));
+    assert.ok(fs.existsSync(path.join(siteDir, "assets", "favicon.svg")));
+    assert.ok(fs.readFileSync(path.join(siteDir, "assets", "favicon.svg"), "utf8").startsWith("<svg"));
+    assert.ok(fs.existsSync(skillPath));
 
     const study = sampleStudy();
-    const saved = saveStudy(study, siteDir, { cacheDir });
+    const saved = saveStudy(study, siteDir, { cacheDir, skillPath });
     assert.equal(saved.count, 1);
     assert.ok(fs.existsSync(path.join(siteDir, "repos", "acme-widget", "index.html")));
     assert.equal(readCatalog(siteDir).items.length, 1);
+    assert.ok(fs.readFileSync(skillPath, "utf8").includes("acme/widget"));
 
     const missing = validateStudyPaths(study, new Set(["src/index.ts", "src/scanner.ts"]));
     assert.deepEqual(missing, ["src/schema.ts"]);
 
-    const removed = removeStudy("acme-widget", siteDir, { cacheDir });
+    const removed = removeStudy("acme-widget", siteDir, { cacheDir, skillPath });
     assert.equal(removed.count, 0);
     assert.ok(!fs.existsSync(path.join(siteDir, "repos", "acme-widget")));
     assert.equal(readCatalog(siteDir).items.length, 0);
+    assert.ok(!fs.readFileSync(skillPath, "utf8").includes("acme/widget"));
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
+});
+
+test("renderRepoCatalogSkill and syncGlobalSkill format catalog safely and allow opt-out", () => {
+  const study = sampleStudy({
+    summary: {
+      headline: "Лінійка 1\nЛінійка 2 | з пайпом",
+      overview: "Огляд",
+      category: "CLI | DevTools",
+      audience: ["Розробники"],
+      tags: ["cli", "node"],
+    },
+  });
+  const md = renderRepoCatalogSkill([study], "/tmp/demo-site");
+  assert.ok(md.startsWith("---\nname: useful-repos\n"));
+  assert.ok(md.includes("# Каталог вивчених GitHub-репозиторіїв"));
+  assert.ok(md.includes("## Репозиторії (1)"));
+  assert.ok(md.includes("[acme/widget](https://github.com/acme/widget)"));
+  assert.ok(md.includes("CLI \\| DevTools"));
+  assert.ok(md.includes("Лінійка 1 Лінійка 2 \\| з пайпом"));
+  assert.ok(md.includes("`acme-widget.json`"));
+
+  const disabled = syncGlobalSkill([study], "/tmp/demo-site", null);
+  assert.equal(disabled.synced, false);
+  assert.equal(disabled.path, null);
 });

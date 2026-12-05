@@ -60,5 +60,6 @@ npm run site:build
 1. Перевірить усі JSON-файли в `site/data/repos/` за `RepoStudySchema` та звірить шляхи з `brief.json`.
 2. Згенерує статичну сторінку `/Users/kostantinkrivula/Desktop/manual/site/repos/<slug>/index.html`.
 3. Оновить `/Users/kostantinkrivula/Desktop/manual/site/data/catalog.json` та головну сторінку `/Users/kostantinkrivula/Desktop/manual/site/index.html`.
+4. Автоматично оновить глобальний скіл `~/.gemini/config/skills/useful-repos/SKILL.md` актуальним переліком усіх вивчених репозиторіїв.
 
 Після успішного виконання надайте користувачеві клікабельні посилання на нову сторінку репозиторію та на оновлену головну сторінку сайту.

@@ -37,6 +37,15 @@ function githubBlobUrl(study: RepoStudy, filePath: string): string {
   return safeHref(`${base}/blob/${ref}/${encodedPath}`);
 }
 
+export function renderFaviconSvg(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <rect x="8" y="8" width="50" height="50" rx="12" fill="#15161a"/>
+  <rect x="4" y="4" width="50" height="50" rx="12" fill="#ff6b2c" stroke="#15161a" stroke-width="3.5"/>
+  <path fill="#ffffff" fill-rule="evenodd" d="M18 16H30.5C35.8 16 39 19.1 39 23.8C39 27.3 37 29.9 33.8 31L39.8 42H33.6L28.2 31.8H23.6V42H18V16ZM23.6 20.8V27H30C32.3 27 33.7 25.8 33.7 23.9C33.7 22 32.3 20.8 30 20.8H23.6Z"/>
+</svg>
+`;
+}
+
 export function renderStyles(): string {
   return `/* Довідник репозиторіїв — автономні стилі статичного сайту */
 :root {
@@ -581,6 +590,8 @@ export function renderHomePage(catalog: Catalog): string {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Довідник репозиторіїв — статичний архів аналізів</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <meta name="theme-color" content="#ff6b2c" />
   <link rel="stylesheet" href="./assets/style.css" />
 </head>
 <body>
@@ -667,6 +678,8 @@ export function renderRepoPage(study: RepoStudy): string {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${escapeHtml(repo.fullName)} — опис функцій і архітектури</title>
+  <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg" />
+  <meta name="theme-color" content="#ff6b2c" />
   <link rel="stylesheet" href="../../assets/style.css" />
 </head>
 <body>
