@@ -1,24 +1,8 @@
 {
-  "name": "gitmanual",
+  "name": "repo-study-studio",
   "version": "0.1.0",
   "private": true,
-  "description": "Paste any GitHub repo and get its setup manual: will it work on your device, what you need, and the steps for macOS, Windows or Linux.",
-  "keywords": [
-    "github",
-    "setup",
-    "installation",
-    "open-source",
-    "developer-tools",
-    "nextjs"
-  ],
-  "homepage": "https://gitmanual.com",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/zainudinnoori/gitmanual.git"
-  },
-  "bugs": {
-    "url": "https://github.com/zainudinnoori/gitmanual/issues"
-  },
+  "description": "Local tool to study any GitHub repository and build a static informational website.",
   "license": "MIT",
   "engines": {
     "node": ">=20.9"
@@ -29,29 +13,14 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-test-module-mocks --import tsx --test tests/*.test.mts",
-    "db:push": "node scripts/push-to-turso.mjs",
-    "check:scripts": "node --env-file-if-exists=.env.local --import tsx scripts/check-setup-scripts.ts",
-    "setup-script": "node --env-file-if-exists=.env.local --import tsx scripts/print-setup-script.ts",
-    "compare:manuals": "node --env-file-if-exists=.env.local --import tsx scripts/compare-manuals.ts",
-    "extension:zip": "cd extension && rm -f ../gitmanual-extension.zip && zip -qr ../gitmanual-extension.zip manifest.json background.js content.js content.css sidepanel.html sidepanel.css sidepanel.js icons",
-    "pdf:link": "npm install --no-save --install-links ../gitmanual-pdf",
-    "pdf:install": "if [ -n \"$GH_TOKEN\" ]; then npm install --no-save \"git+https://${GH_TOKEN}@github.com/zainudinnoori/gitmanual-pdf.git#v1.0.0\"; else echo 'GH_TOKEN not set: building without the PDF design'; fi",
-    "stripe:setup": "node --env-file-if-exists=.env.local --import tsx scripts/stripe-setup.ts",
-    "chat:eval": "node --env-file-if-exists=.env.local --import tsx scripts/chat-eval.ts",
-    "inspect:top": "node --env-file-if-exists=.env.local --import tsx scripts/prerun-inspections.ts",
-    "accuracy:sample": "node --import tsx scripts/make-accuracy-sample.ts"
+    "site:build": "node --env-file-if-exists=.env.local --import tsx scripts/build-site.ts",
+    "site:remove": "node --env-file-if-exists=.env.local --import tsx scripts/remove-repo.ts",
+    "study:fetch": "node --env-file-if-exists=.env.local --import tsx scripts/fetch-repo.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.3.0",
-    "@libsql/client": "^0.18.0",
-    "@modelcontextprotocol/server": "^2.4.0",
-    "@vercel/analytics": "^2.0.1",
-    "mcp-handler": "^2.3.1",
-    "next": "^16.4.3",
+    "next": "^16.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-markdown": "^10.1.0",
-    "stripe": "^23.1.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -60,10 +29,5 @@
     "@types/react-dom": "^19.3.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
-  },
-  "overrides": {
-    "@react-pdf/renderer": "4.9.0",
-    "@react-pdf/layout": "5.2.0",
-    "@react-pdf/textkit": "7.0.1"
   }
 }
