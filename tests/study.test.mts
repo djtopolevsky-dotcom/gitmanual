@@ -1,0 +1,160 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { escapeHtml, renderHomePage, renderRepoPage, safeHref } from "../lib/study/render.ts";
+import { buildSite, readCatalog, removeStudy, saveStudy, validateStudyPaths } from "../lib/study/store.ts";
+import { RepoStudySchema, slugOf, type RepoStudy } from "../lib/study/types.ts";
+
+function sampleStudy(overrides: Partial<RepoStudy> = {}): RepoStudy {
+  return {
+    slug: "acme-widget",
+    repo: {
+      fullName: "acme/widget",
+      owner: "acme",
+      name: "widget",
+      url: "https://github.com/acme/widget",
+      homepage: "https://widget.example.com",
+      description: "Корисний інструмент для автоматизації",
+      language: "TypeScript",
+      license: "MIT",
+      stars: 420,
+      topics: ["cli", "automation"],
+      defaultBranch: "main",
+      commit: "abcdef1234567890",
+      pushedAt: "2026-11-10T10:00:00Z",
+      analyzedAt: "2026-12-05T09:00:00Z",
+    },
+    summary: {
+      headline: "Локальний інструмент для аналізу конфігурацій.",
+      overview: "Допомагає розробникам перевіряти проєкти перед запуском.",
+      category: "CLI-утиліта",
+      audience: ["Backend-розробники", "DevOps-інженери"],
+      tags: ["typescript", "cli"],
+    },
+    features: [
+      {
+        name: "Сканування конфігів",
+        summary: "Зчитує маніфести та перевіряє обов'язкові поля.",
+        howItWorks: "Використовує парсер у src/scanner.ts та схему Zod.",
+        files: ["src/scanner.ts", "src/schema.ts"],
+        highlights: ["Підтримує JSON та YAML"],
+      },
+    ],
+    architecture: {
+      overview: "Побудовано як модульний CLI без зовнішніх сервісів.",
+      entryPoints: [{ path: "src/index.ts", role: "Головна точка входу CLI" }],
+      components: [{ name: "Scanner", role: "Аналіз файлів", files: ["src/scanner.ts"] }],
+      dataFlow: ["Зчитує аргументи CLI", "Аналізує файли", "Друкує звіт"],
+    },
+    keyFiles: [
+      { path: "src/index.ts", role: "Запуск команд" },
+      { path: "src/scanner.ts", role: "Логіка сканування" },
+    ],
+    techStack: {
+      stacks: ["Node.js", "TypeScript"],
+      runtimes: ["Node.js 22"],
+      packageManagers: ["npm"],
+      services: [],
+      envVars: [{ name: "API_TOKEN", secret: true, optional: true }],
+    },
+    ...overrides,
+  };
+}
+
+test("slugOf normalizes owner and repo into safe slug", () => {
+  assert.equal(slugOf("ZainNoori", "GitManual"), "zainnoori-gitmanual");
+  assert.equal(slugOf("org_1", "my.app"), "org_1-my.app");
+});
+
+test("RepoStudySchema accepts valid study and rejects missing required fields", () => {
+  const valid = sampleStudy();
+  assert.equal(RepoStudySchema.parse(valid).slug, "acme-widget");
+  assert.throws(() => RepoStudySchema.parse({ ...valid, slug: "" }));
+});
+
+test("escapeHtml and safeHref neutralize XSS payloads", () => {
+  assert.equal(escapeHtml(`<script>alert("x")</script>'&`), `&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;&#39;&amp;`);
+  assert.equal(safeHref("javascript:alert(1)"), "#");
+  assert.equal(safeHref("data:text/html,<script>"), "#");
+  assert.equal(safeHref("//evil.example/x"), "#");
+  assert.equal(safeHref("https://github.com/acme/widget"), "https://github.com/acme/widget");
+  assert.equal(safeHref("../../index.html"), "../../index.html");
+});
+
+test("renderHomePage handles both empty and populated catalogs with relative paths", () => {
+  const emptyHtml = renderHomePage({ updatedAt: "2026-12-05T09:00:00Z", items: [] });
+  assert.ok(emptyHtml.includes("./assets/style.css"));
+  assert.ok(emptyHtml.includes("Поки що жодного репозиторію не додано"));
+  assert.ok(!emptyHtml.includes("./assets/search.js"));
+
+  const populatedHtml = renderHomePage({
+    updatedAt: "2026-12-05T09:00:00Z",
+    items: [
+      {
+        slug: "acme-widget",
+        fullName: "acme/widget",
+        url: "https://github.com/acme/widget",
+        headline: "Тестовий опис",
+        overview: "Короткий огляд",
+        category: "CLI-утиліта",
+        language: "TypeScript",
+        stars: 420,
+        stacks: ["Node.js"],
+        tags: ["cli"],
+        featureCount: 1,
+        analyzedAt: "2026-12-05T09:00:00Z",
+      },
+    ],
+  });
+  assert.ok(populatedHtml.includes('href="repos/acme-widget/index.html"'));
+  assert.ok(populatedHtml.includes("./assets/search.js"));
+});
+
+test("renderRepoPage renders all sections, relative links and escapes user content", () => {
+  const xssStudy = sampleStudy({
+    summary: {
+      headline: `<img src=x onerror=alert(1)>`,
+      overview: "Огляд",
+      category: "CLI",
+      audience: ["Розробники"],
+      tags: ["test"],
+    },
+  });
+  const html = renderRepoPage(xssStudy);
+  assert.ok(html.includes("../../assets/style.css"));
+  assert.ok(html.includes('href="../../index.html"'));
+  assert.ok(html.includes("https://github.com/acme/widget/blob/abcdef1234567890/src/scanner.ts"));
+  assert.ok(!html.includes("<img src=x onerror=alert(1)>"));
+  assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"));
+});
+
+test("store buildSite, saveStudy, removeStudy and validateStudyPaths manage site directory cleanly", () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "study-site-"));
+  const siteDir = path.join(tmpRoot, "site");
+  const cacheDir = path.join(tmpRoot, "cache");
+  try {
+    const empty = buildSite(siteDir, { cacheDir });
+    assert.equal(empty.count, 0);
+    assert.ok(fs.existsSync(path.join(siteDir, "index.html")));
+    assert.ok(fs.existsSync(path.join(siteDir, "assets", "style.css")));
+    assert.ok(fs.existsSync(path.join(siteDir, "assets", "search.js")));
+
+    const study = sampleStudy();
+    const saved = saveStudy(study, siteDir, { cacheDir });
+    assert.equal(saved.count, 1);
+    assert.ok(fs.existsSync(path.join(siteDir, "repos", "acme-widget", "index.html")));
+    assert.equal(readCatalog(siteDir).items.length, 1);
+
+    const missing = validateStudyPaths(study, new Set(["src/index.ts", "src/scanner.ts"]));
+    assert.deepEqual(missing, ["src/schema.ts"]);
+
+    const removed = removeStudy("acme-widget", siteDir, { cacheDir });
+    assert.equal(removed.count, 0);
+    assert.ok(!fs.existsSync(path.join(siteDir, "repos", "acme-widget")));
+    assert.equal(readCatalog(siteDir).items.length, 0);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

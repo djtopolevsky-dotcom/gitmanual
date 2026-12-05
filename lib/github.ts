@@ -16,6 +16,7 @@ export type RepoMeta = {
   private?: boolean; // read with a visitor's own GitHub access (lib/session.ts), never saved
   createdAt?: string; // missing on manuals saved before it was read
   ownerType?: "User" | "Organization";
+  sizeKb?: number;
 };
 
 export type TreeEntry = { path: string; size: number };
@@ -153,6 +154,7 @@ export async function getRepoMeta({ owner, repo }: RepoRef, token?: string): Pro
     createdAt: r.created_at,
     ownerType: r.owner?.type === "Organization" ? "Organization" : "User",
     homepage: r.homepage ? (/^https?:\/\//.test(r.homepage) ? r.homepage : `https://${r.homepage}`) : null,
+    sizeKb: typeof r.size === "number" ? r.size : 0,
   };
 }
 
