@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { renderFaviconSvg, renderHomePage, renderRepoPage, renderSearchScript, renderStyles } from "./render";
 import { syncGlobalSkill } from "./skill";
 import {
@@ -87,9 +88,39 @@ export function readCatalog(siteDir = defaultSiteDir()): Catalog {
   return CatalogSchema.parse(JSON.parse(raw));
 }
 
+export function detectSiteUrl(siteDir: string, explicitUrl?: string): string | undefined {
+  const fromArgOrEnv = (explicitUrl ?? process.env.SITE_URL)?.trim();
+  if (fromArgOrEnv) {
+    const withScheme = /^https?:\/\//i.test(fromArgOrEnv) ? fromArgOrEnv : `https://${fromArgOrEnv}`;
+    return withScheme.replace(/\/+$/, "");
+  }
+
+  const cnamePath = path.join(siteDir, "CNAME");
+  if (!fs.existsSync(cnamePath)) return undefined;
+  const firstLine = fs
+    .readFileSync(cnamePath, "utf8")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find(Boolean);
+  if (!firstLine) return undefined;
+  const withScheme = /^https?:\/\//i.test(firstLine) ? firstLine : `https://${firstLine}`;
+  return withScheme.replace(/\/+$/, "");
+}
+
+function resolveOgImageSource(): string | null {
+  const candidates = [
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), "assets", "og-image.jpg"),
+    path.resolve(process.cwd(), "lib", "study", "assets", "og-image.jpg"),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
 export function buildSite(
   siteDir = defaultSiteDir(),
-  opts: { cacheDir?: string; skillPath?: string | null } = {},
+  opts: { cacheDir?: string; skillPath?: string | null; siteUrl?: string } = {},
 ): { count: number; slugs: string[]; siteDir: string; warnings: string[]; skillPath: string | null } {
   const assetsDir = path.join(siteDir, "assets");
   const dataReposDir = path.join(siteDir, "data", "repos");
@@ -102,7 +133,12 @@ export function buildSite(
   fs.writeFileSync(path.join(assetsDir, "style.css"), renderStyles(), "utf8");
   fs.writeFileSync(path.join(assetsDir, "search.js"), renderSearchScript(), "utf8");
   fs.writeFileSync(path.join(assetsDir, "favicon.svg"), renderFaviconSvg(), "utf8");
+  const ogSrc = resolveOgImageSource();
+  if (ogSrc) {
+    fs.copyFileSync(ogSrc, path.join(assetsDir, "og-image.jpg"));
+  }
 
+  const siteUrl = detectSiteUrl(siteDir, opts.siteUrl);
   const studies = loadAllStudies(siteDir);
   const activeSlugs = new Set(studies.map((s) => s.slug));
   const warnings: string[] = [];
@@ -111,7 +147,7 @@ export function buildSite(
   for (const study of studies) {
     const outDir = path.join(reposHtmlDir, study.slug);
     fs.mkdirSync(outDir, { recursive: true });
-    fs.writeFileSync(path.join(outDir, "index.html"), renderRepoPage(study), "utf8");
+    fs.writeFileSync(path.join(outDir, "index.html"), renderRepoPage(study, { siteUrl }), "utf8");
 
     const briefPath = path.join(cacheDir, study.slug, "brief.json");
     if (fs.existsSync(briefPath)) {
@@ -139,7 +175,7 @@ export function buildSite(
   };
 
   fs.writeFileSync(path.join(siteDir, "data", "catalog.json"), `${JSON.stringify(catalog, null, 2)}\n`, "utf8");
-  fs.writeFileSync(path.join(siteDir, "index.html"), renderHomePage(catalog), "utf8");
+  fs.writeFileSync(path.join(siteDir, "index.html"), renderHomePage(catalog, { siteUrl }), "utf8");
 
   const skillSync = syncGlobalSkill(studies, siteDir, opts.skillPath);
   if (skillSync.warning) {
@@ -155,7 +191,11 @@ export function buildSite(
   };
 }
 
-export function saveStudy(study: RepoStudy, siteDir = defaultSiteDir(), opts: { cacheDir?: string; skillPath?: string | null } = {}) {
+export function saveStudy(
+  study: RepoStudy,
+  siteDir = defaultSiteDir(),
+  opts: { cacheDir?: string; skillPath?: string | null; siteUrl?: string } = {},
+) {
   const valid = RepoStudySchema.parse(study);
   assertSafeSlug(valid.slug);
   const dataReposDir = path.join(siteDir, "data", "repos");
@@ -164,7 +204,11 @@ export function saveStudy(study: RepoStudy, siteDir = defaultSiteDir(), opts: { 
   return buildSite(siteDir, opts);
 }
 
-export function removeStudy(slug: string, siteDir = defaultSiteDir(), opts: { cacheDir?: string; skillPath?: string | null } = {}) {
+export function removeStudy(
+  slug: string,
+  siteDir = defaultSiteDir(),
+  opts: { cacheDir?: string; skillPath?: string | null; siteUrl?: string } = {},
+) {
   const safe = assertSafeSlug(slug);
   const jsonPath = path.join(siteDir, "data", "repos", `${safe}.json`);
   const htmlDir = path.join(siteDir, "repos", safe);

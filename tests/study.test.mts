@@ -112,6 +112,15 @@ test("renderHomePage handles both empty and populated catalogs with relative pat
   });
   assert.ok(populatedHtml.includes('href="repos/acme-widget/index.html"'));
   assert.ok(populatedHtml.includes("./assets/search.js"));
+  assert.ok(populatedHtml.includes('property="og:image" content="./assets/og-image.jpg"'));
+  assert.ok(populatedHtml.includes('name="twitter:card" content="summary_large_image"'));
+  assert.ok(populatedHtml.includes('property="og:title"'));
+
+  const absHtml = renderHomePage({ updatedAt: "2026-12-05T09:00:00Z", items: [] }, { siteUrl: "https://gitman.topolevsky.cloud/" });
+  assert.ok(absHtml.includes('property="og:image" content="https://gitman.topolevsky.cloud/assets/og-image.jpg"'));
+  assert.ok(absHtml.includes('property="og:url" content="https://gitman.topolevsky.cloud/"'));
+  assert.ok(absHtml.includes('rel="canonical" href="https://gitman.topolevsky.cloud/"'));
+  assert.ok(absHtml.includes('name="twitter:image" content="https://gitman.topolevsky.cloud/assets/og-image.jpg"'));
 });
 
 test("renderRepoPage renders all sections, relative links and escapes user content", () => {
@@ -131,6 +140,13 @@ test("renderRepoPage renders all sections, relative links and escapes user conte
   assert.ok(html.includes("https://github.com/acme/widget/blob/abcdef1234567890/src/scanner.ts"));
   assert.ok(!html.includes("<img src=x onerror=alert(1)>"));
   assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"));
+  assert.ok(html.includes('property="og:image" content="../../assets/og-image.jpg"'));
+  assert.ok(html.includes('name="twitter:card" content="summary_large_image"'));
+
+  const absRepoHtml = renderRepoPage(xssStudy, { siteUrl: "https://gitman.topolevsky.cloud" });
+  assert.ok(absRepoHtml.includes('property="og:image" content="https://gitman.topolevsky.cloud/assets/og-image.jpg"'));
+  assert.ok(absRepoHtml.includes('property="og:url" content="https://gitman.topolevsky.cloud/repos/acme-widget/"'));
+  assert.ok(absRepoHtml.includes('rel="canonical" href="https://gitman.topolevsky.cloud/repos/acme-widget/"'));
 });
 
 test("store buildSite, saveStudy, removeStudy and validateStudyPaths manage site directory cleanly", () => {
@@ -147,12 +163,22 @@ test("store buildSite, saveStudy, removeStudy and validateStudyPaths manage site
     assert.ok(fs.existsSync(path.join(siteDir, "assets", "search.js")));
     assert.ok(fs.existsSync(path.join(siteDir, "assets", "favicon.svg")));
     assert.ok(fs.readFileSync(path.join(siteDir, "assets", "favicon.svg"), "utf8").startsWith("<svg"));
+    assert.ok(fs.existsSync(path.join(siteDir, "assets", "og-image.jpg")));
     assert.ok(fs.existsSync(skillPath));
 
+    fs.writeFileSync(path.join(siteDir, "CNAME"), "gitman.topolevsky.cloud\n", "utf8");
     const study = sampleStudy();
     const saved = saveStudy(study, siteDir, { cacheDir, skillPath });
     assert.equal(saved.count, 1);
     assert.ok(fs.existsSync(path.join(siteDir, "repos", "acme-widget", "index.html")));
+    assert.ok(
+      fs.readFileSync(path.join(siteDir, "index.html"), "utf8").includes("https://gitman.topolevsky.cloud/assets/og-image.jpg"),
+    );
+    assert.ok(
+      fs
+        .readFileSync(path.join(siteDir, "repos", "acme-widget", "index.html"), "utf8")
+        .includes("https://gitman.topolevsky.cloud/assets/og-image.jpg"),
+    );
     assert.equal(readCatalog(siteDir).items.length, 1);
     assert.ok(fs.readFileSync(skillPath, "utf8").includes("acme/widget"));
 

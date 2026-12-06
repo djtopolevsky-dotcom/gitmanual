@@ -37,6 +37,48 @@ function githubBlobUrl(study: RepoStudy, filePath: string): string {
   return safeHref(`${base}/blob/${ref}/${encodedPath}`);
 }
 
+export function normalizeSiteUrl(siteUrl?: string): string | undefined {
+  const trimmed = siteUrl?.trim();
+  if (!trimmed || !/^https?:\/\//i.test(trimmed)) return undefined;
+  return trimmed.replace(/\/+$/, "");
+}
+
+function renderSocialMeta(opts: {
+  title: string;
+  description: string;
+  imageUrl: string;
+  type: "website" | "article";
+  pageUrl?: string;
+}): string {
+  const lines = [
+    `  <meta name="description" content="${escapeHtml(opts.description)}" />`,
+    `  <meta property="og:type" content="${opts.type}" />`,
+    `  <meta property="og:site_name" content="Довідник репозиторіїв" />`,
+    `  <meta property="og:locale" content="uk_UA" />`,
+    `  <meta property="og:title" content="${escapeHtml(opts.title)}" />`,
+    `  <meta property="og:description" content="${escapeHtml(opts.description)}" />`,
+  ];
+
+  if (opts.pageUrl) {
+    lines.push(`  <meta property="og:url" content="${escapeHtml(opts.pageUrl)}" />`);
+    lines.push(`  <link rel="canonical" href="${escapeHtml(opts.pageUrl)}" />`);
+  }
+
+  lines.push(
+    `  <meta property="og:image" content="${escapeHtml(opts.imageUrl)}" />`,
+    `  <meta property="og:image:type" content="image/jpeg" />`,
+    `  <meta property="og:image:width" content="1200" />`,
+    `  <meta property="og:image:height" content="630" />`,
+    `  <meta property="og:image:alt" content="Довідник репозиторіїв — огляд функцій та архітектури GitHub-репозиторіїв" />`,
+    `  <meta name="twitter:card" content="summary_large_image" />`,
+    `  <meta name="twitter:title" content="${escapeHtml(opts.title)}" />`,
+    `  <meta name="twitter:description" content="${escapeHtml(opts.description)}" />`,
+    `  <meta name="twitter:image" content="${escapeHtml(opts.imageUrl)}" />`,
+  );
+
+  return lines.join("\n");
+}
+
 export function renderFaviconSvg(): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
   <rect x="8" y="8" width="50" height="50" rx="12" fill="#15161a"/>
@@ -579,17 +621,23 @@ function renderCard(item: CatalogEntry): string {
 </a>`;
 }
 
-export function renderHomePage(catalog: Catalog): string {
+export function renderHomePage(catalog: Catalog, opts: { siteUrl?: string } = {}): string {
   const languages = [...new Set(catalog.items.map((x) => x.language).filter((x): x is string => Boolean(x)))].sort();
   const categories = [...new Set(catalog.items.map((x) => x.category).filter(Boolean))].sort();
   const hasItems = catalog.items.length > 0;
+  const title = "Довідник репозиторіїв — статичний архів аналізів";
+  const description = "Огляд функцій, архітектури, технічного стеку та карти файлів вивчених GitHub-репозиторіїв.";
+  const base = normalizeSiteUrl(opts.siteUrl);
+  const imageUrl = base ? `${base}/assets/og-image.jpg` : "./assets/og-image.jpg";
+  const pageUrl = base ? `${base}/` : undefined;
 
   return `<!doctype html>
 <html lang="uk">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Довідник репозиторіїв — статичний архів аналізів</title>
+  <title>${title}</title>
+${renderSocialMeta({ title, description, imageUrl, type: "website", pageUrl })}
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
   <meta name="theme-color" content="#ff6b2c" />
   <link rel="stylesheet" href="./assets/style.css" />
@@ -668,16 +716,22 @@ export function renderHomePage(catalog: Catalog): string {
 `;
 }
 
-export function renderRepoPage(study: RepoStudy): string {
+export function renderRepoPage(study: RepoStudy, opts: { siteUrl?: string } = {}): string {
   const { repo, summary, features, architecture, keyFiles, techStack } = study;
   const shortCommit = repo.commit ? repo.commit.slice(0, 7) : null;
+  const title = `${repo.fullName} — опис функцій і архітектури`;
+  const description = summary.headline;
+  const base = normalizeSiteUrl(opts.siteUrl);
+  const imageUrl = base ? `${base}/assets/og-image.jpg` : "../../assets/og-image.jpg";
+  const pageUrl = base ? `${base}/repos/${encodeURIComponent(study.slug)}/` : undefined;
 
   return `<!doctype html>
 <html lang="uk">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${escapeHtml(repo.fullName)} — опис функцій і архітектури</title>
+  <title>${escapeHtml(title)}</title>
+${renderSocialMeta({ title, description, imageUrl, type: "article", pageUrl })}
   <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg" />
   <meta name="theme-color" content="#ff6b2c" />
   <link rel="stylesheet" href="../../assets/style.css" />
